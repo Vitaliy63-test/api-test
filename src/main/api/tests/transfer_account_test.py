@@ -1,7 +1,7 @@
 import allure
 import pytest
+from src.main.api.db.models.account_table import Account
 from src.main.api.classes.api_manager import ApiManager
-from src.main.api.models.create_user_request import CreateUserRequest
 from src.main.api.models.transfer_request import TransferRequest
 from src.main.api.db.db_manager import DbManager
 
@@ -14,73 +14,54 @@ class TestTransferAccount:
     def test_transfer_account(
             self,
             api_manager: ApiManager,
-            create_user_request: CreateUserRequest,
+            prepared_transfer,
             db_manager: DbManager
     ):
-        create_account1 = api_manager.user_steps.create_account(create_user_request)
-        assert create_account1.balance == 0
+        context = prepared_transfer
+        transfer_amount = 500.75
 
-        deposit_response, deposit_amount = api_manager.user_steps.deposit_account(
-            create_user_request=create_user_request,
-            account_id=create_account1.id
+        api_manager.user_steps.transfer_account(
+            TransferRequest.between(from_id=context.account_from.id, to_id=context.account_to.id,
+                                    amount=transfer_amount),context.request
         )
-        assert deposit_response.id == create_account1.id
-        assert deposit_response.balance == deposit_amount
 
-        create_account2 = api_manager.user_steps.create_account(create_user_request)
-        assert create_account2.balance == 0
+        account1_from_db = db_manager.get_account(context.account_from.id)
+        account2_from_db = db_manager.get_account(context.account_to.id)
 
-        transfer_request = TransferRequest.between(
-            from_id=create_account1.id,
-            to_id=create_account2.id,
-            amount=500.75
-        )
-        api_manager.user_steps.transfer_account(transfer_request, create_user_request)
+        assert isinstance(account1_from_db, Account), f"Первый аккаунт с ID {context.account_from.id} не найден в БД"
+        assert isinstance(account2_from_db, Account), f"Второй аккаунт с ID {context.account_to.id} не найден в БД"
 
-        expected_from_balance = deposit_amount - transfer_request.amount
-        expected_to_balance = transfer_request.amount
+        expected_from_balance = context.initial_balance - transfer_amount
 
-        account1_from_db = db_manager.get_account(create_account1.id)
-        account2_from_db = db_manager.get_account(create_account2.id)
+        assert account1_from_db.balance == pytest.approx(expected_from_balance), \
+            f"Баланс отправителя неверный. Ожидали: {expected_from_balance}, получили: {account1_from_db.balance}"
 
-        assert account1_from_db is not None
-        assert account2_from_db is not None
-
-        assert account1_from_db.balance == pytest.approx(expected_from_balance)
-        assert account2_from_db.balance == pytest.approx(expected_to_balance)
+        assert account2_from_db.balance == pytest.approx(transfer_amount), \
+            f"Баланс получателя неверный. Ожидали: {transfer_amount}, получили: {account2_from_db.balance}"
 
     @allure.title("Негативный перевод: некорректная сумма перевода")
     def test_transfer_account_invalid(
             self,
             api_manager: ApiManager,
-            create_user_request: CreateUserRequest,
+            prepared_transfer,
             db_manager: DbManager
     ):
-        create_account1 = api_manager.user_steps.create_account(create_user_request)
-        assert create_account1.balance == 0
+        context = prepared_transfer
 
-        deposit_response, deposit_amount = api_manager.user_steps.deposit_account(
-            create_user_request=create_user_request,
-            account_id=create_account1.id
+        api_manager.user_steps.transfer_account_inv(
+            TransferRequest.invalid_amount(context.account_from.id, context.account_to.id),
+            context.request
         )
-        assert deposit_response.id == create_account1.id
-        assert deposit_response.balance == deposit_amount
 
-        create_account2 = api_manager.user_steps.create_account(create_user_request)
-        assert create_account2.balance == 0
+        account1_from_db = db_manager.get_account(context.account_from.id)
+        account2_from_db = db_manager.get_account(context.account_to.id)
 
-        transfer_request = TransferRequest.invalid_amount(create_account1.id, create_account2.id)
-        api_manager.user_steps.transfer_account_inv(transfer_request, create_user_request)
+        assert isinstance(account1_from_db, Account), f"Первый аккаунт с ID {context.account_from.id} не найден в БД"
+        assert isinstance(account2_from_db, Account), f"Второй аккаунт с ID {context.account_to.id} не найден в БД"
 
-        account1_from_db = db_manager.get_account(create_account1.id)
-        account2_from_db = db_manager.get_account(create_account2.id)
+        assert account1_from_db.balance == pytest.approx(context.initial_balance), \
+            f"Баланс отправителя изменился после ошибочного перевода! Ожидали: {context.initial_balance}, получили: {account1_from_db.balance}"
 
-        expected_from_balance = deposit_amount
-        expected_to_balance = 0.0
-
-        assert account1_from_db is not None
-        assert account2_from_db is not None
-
-        assert account1_from_db.balance == pytest.approx(expected_from_balance)
-        assert account2_from_db.balance == pytest.approx(expected_to_balance)
+        assert account2_from_db.balance == pytest.approx(0.0), \
+            f"Баланс получателя изменился после ошибочного перевода! Ожидали: 0.0, получили: {account2_from_db.balance}"
 

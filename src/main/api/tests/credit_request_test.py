@@ -1,9 +1,10 @@
 import allure
 import pytest
+from src.main.api.db.models.account_table import Account
+from src.main.api.db.models.credit_table import Credit
 from src.main.api.classes.api_manager import ApiManager
-from src.main.api.models.create_user_request_cr import CreateUserRequestCr
 from src.main.api.db.db_manager import DbManager
-from src.main.api.models.create_user_request import CreateUserRequest
+
 
 
 @pytest.mark.api
@@ -14,45 +15,51 @@ class TestCreditRequest:
     def test_credit_request(
             self,
             api_manager: ApiManager,
-            create_user_request_cr: CreateUserRequestCr,
+            credit_user_account,
             db_manager: DbManager
     ):
-        response = api_manager.user_steps.create_account(create_user_request_cr)
-        assert response.balance == 0
-
-        credit_response, sent_amount = api_manager.user_steps.credit_request(
-            create_user_request=create_user_request_cr,
-            account_id=response.id
+        response, credit_amount = api_manager.user_steps.credit_request(
+            user_request=credit_user_account.request,
+            account_id=credit_user_account.response.id
         )
 
-        assert credit_response is not None
-        assert credit_response.creditId is not None
-        assert credit_response.amount > 0
+        assert isinstance(response.creditId, int) and response.creditId > 0, \
+            f"creditId должен быть положительным числом, но получили: {response.creditId}"
 
-        credit_db = db_manager.get_credit(credit_response.creditId)
-        assert credit_db is not None
-        assert credit_db.account_id == response.id
-        assert credit_db.amount == pytest.approx(sent_amount)
+        assert response.amount > 0, \
+            f"Сумма кредита в ответе API должна быть больше 0, но получили: {response.amount}"
+
+        credit_db = db_manager.get_credit(response.creditId)
+
+        assert isinstance(credit_db, Credit), \
+            f"Запись о кредите с ID {response.creditId} не найдена в базе данных"
+
+        assert credit_db.account_id == response.id, \
+            f"Кредит в БД привязан не к тому аккаунту. Ожидали: {response.id}, получили: {credit_db.account_id}"
+
+        assert credit_db.amount == pytest.approx(credit_amount), \
+            f"Сумма кредита в БД не совпадает с отправленной. Ожидали: {credit_amount}, получили: {credit_db.amount}"
 
     @allure.title("Негативная проверка подачи заявки на кредит пользователем без специальной роли ROLE_CREDIT_SECRET")
     def test_credit_request_invalid(
             self,
             api_manager: ApiManager,
-            create_user_request: CreateUserRequest,
+            user_account,
             db_manager: DbManager
     ):
-        response = api_manager.user_steps.create_account(create_user_request)
-        assert response.balance == 0
-
         credit_response = api_manager.user_steps.credit_request_inv(
-            create_user_request=create_user_request,
-            account_id=response.id
+            create_user_request=user_account.request,
+            account_id=user_account.response.id
         )
 
         error_json = credit_response.json()
+        assert "ROLE_CREDIT" in error_json.get("detail"), \
+            f"Ожидали текст ошибки про ROLE_CREDIT, но получили: {error_json.get('detail')}"
 
-        assert "ROLE_CREDIT" in error_json.get("detail")
+        account_db = db_manager.get_account(user_account.response.id)
 
-        account_db = db_manager.get_account(response.id)
-        assert account_db is not None
-        assert account_db.balance == 0
+        assert isinstance(account_db, Account), \
+            f"Аккаунт с ID {user_account.response.id} не найден в базе данных"
+
+        assert account_db.balance == 0, \
+            f"Баланс изменился после отказа в кредите! Ожидали 0, получили: {account_db.balance}"
