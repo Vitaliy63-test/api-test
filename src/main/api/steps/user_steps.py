@@ -1,5 +1,4 @@
 import allure
-
 from src.main.api.models.credit_repay_request import CreditRepayRequest
 from src.main.api.foundation.endpoint import Endpoint
 from src.main.api.foundation.requesters.validate_crud_requester import ValidateCrudRequester
@@ -79,7 +78,6 @@ class UserSteps(BaseSteps):
             Endpoint.GET_ACCOUNT,
             ResponseSpecs.request_ok()
         ).get(f"/{account_id}")
-
         return response
 
     @allure.step("API: Создание нового аккаунта для пользователя с ролью ROLE_CREDIT_SECRET")
@@ -92,13 +90,14 @@ class UserSteps(BaseSteps):
         return response
 
     @allure.step("API: Подача заявки на кредит (позитивный)")
-    def credit_request(self, create_user_request, account_id: int, credit_request: CreditRequest = None):
+    def credit_request(self, user_request: CreateUserRequest, account_id: int, credit_request: CreditRequest = None):
         if credit_request is None:
             credit_request = CreditRequest.random(account_id)
+
         response = ValidateCrudRequester(
             RequestSpecs.auth_headers(
-                username=create_user_request.username,
-                password=create_user_request.password
+                username=user_request.username,
+                password=user_request.password
             ),
             Endpoint.CREDIT_REQUEST,
             ResponseSpecs.request_created()

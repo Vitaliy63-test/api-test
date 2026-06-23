@@ -1,4 +1,3 @@
-from src.main.api.models.deposit_account_request import DepositAccountRequest
 from src.main.api.foundation.endpoint import Endpoint
 from src.main.api.foundation.requesters.crud_requester import CrudRequester
 from src.main.api.foundation.requesters.validate_crud_requester import ValidateCrudRequester
@@ -37,7 +36,7 @@ class AdminSteps(BaseSteps):
             Endpoint.ADMIN_DELETE_USER,
             ResponseSpecs.request_ok()
         ).delete(user_id)
-
+#
     def create_invalid_user(self, create_user_request: CreateUserRequest):
         CrudRequester(
             RequestSpecs.auth_headers(username="admin", password="123456"),

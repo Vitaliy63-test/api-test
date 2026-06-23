@@ -1,5 +1,5 @@
 from typing import Annotated
-from src.main.api.genereators.creations_rule import CreationRule
+from src.main.api.generators.creations_rule import CreationRule
 from src.main.api.models.base_model import BaseModel
 
 

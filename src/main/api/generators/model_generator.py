@@ -2,7 +2,7 @@ import uuid
 from typing import Any, get_type_hints, get_origin, Annotated, get_args
 import random
 import rstr
-from src.main.api.genereators.creations_rule import CreationRule
+from src.main.api.generators.creations_rule import CreationRule
 
 
 class RandomModelGenerator:
